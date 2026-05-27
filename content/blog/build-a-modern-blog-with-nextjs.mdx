@@ -1,0 +1,336 @@
+---
+title: "Building a Modern Blog with Next.js"
+description: "A comprehensive guide to building a feature-rich blog using Next.js 13, MDX, and Contentlayer — with syntax highlighting and a table of contents."
+image: /images/blog/blog-post-1.jpg
+date: "2023-06-01"
+authors:
+  - shadcn
+---
+
+Building a modern blog means choosing the right stack. In this post, we explore how to leverage **Next.js 13**, **MDX**, and **Contentlayer** to create a blog with rich markdown rendering, automatic syntax highlighting, and a navigable table of contents.
+
+## Getting Started
+
+Before diving into the code, ensure you have the following installed:
+
+- [Node.js](https://nodejs.org/) 16.8 or later
+- [pnpm](https://pnpm.io/) (recommended) or npm
+- A code editor like VS Code
+
+### Creating a New Project
+
+Start by creating a new Next.js project with the App Router:
+
+```bash
+npx create-next-app@latest my-blog --typescript --tailwind --app
+cd my-blog
+```
+
+Then install the MDX and Contentlayer dependencies:
+
+```bash
+pnpm add contentlayer next-contentlayer remark-gfm
+pnpm add -D rehype-pretty-code rehype-slug rehype-autolink-headings shiki
+```
+
+## Configuring Contentlayer
+
+Contentlayer transforms your MDX files into type-safe JSON data. Create a `contentlayer.config.js` at the root of your project:
+
+```js title="contentlayer.config.js"
+import { defineDocumentType, makeSource } from "contentlayer/source-files"
+import rehypePrettyCode from "rehype-pretty-code"
+import rehypeSlug from "rehype-slug"
+import remarkGfm from "remark-gfm"
+
+export const Post = defineDocumentType(() => ({
+  name: "Post",
+  filePathPattern: `blog/**/*.mdx`,
+  contentType: "mdx",
+  fields: {
+    title: { type: "string", required: true },
+    description: { type: "string" },
+    date: { type: "date", required: true },
+    image: { type: "string", required: true },
+    authors: {
+      type: "list",
+      of: { type: "string" },
+      required: true,
+    },
+  },
+}))
+
+export default makeSource({
+  contentDirPath: "./content",
+  documentTypes: [Post],
+  mdx: {
+    remarkPlugins: [remarkGfm],
+    rehypePlugins: [rehypeSlug, [rehypePrettyCode, { theme: "github-dark" }]],
+  },
+})
+```
+
+### Enabling Contentlayer in Next.js
+
+Wrap your Next.js config to enable Contentlayer:
+
+```js title="next.config.mjs"
+import { withContentlayer } from "next-contentlayer"
+
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  reactStrictMode: true,
+}
+
+export default withContentlayer(nextConfig)
+```
+
+## Writing MDX Content
+
+MDX lets you use JSX components inside your Markdown. Create your first blog post at `content/blog/hello-world.mdx`:
+
+```mdx
+---
+title: Hello World
+description: My first blog post.
+date: "2023-06-01"
+image: /images/blog/hello.jpg
+authors:
+  - shadcn
+---
+
+Welcome to my **new blog**! This is written in _MDX_.
+```
+
+### Using Custom Components
+
+You can embed React components directly in your MDX content. For example, a custom `Callout` component:
+
+```tsx title="components/callout.tsx"
+interface CalloutProps {
+  children: React.ReactNode
+}
+
+export function Callout({ children }: CalloutProps) {
+  return (
+    <div className="my-6 rounded-md border-l-4 border-blue-500 bg-blue-50 p-4 dark:bg-blue-950">
+      {children}
+    </div>
+  )
+}
+```
+
+Use it in your MDX file:
+
+```mdx
+<Callout>
+  This is an important note rendered with a custom React component.
+</Callout>
+```
+
+## Rendering Blog Posts
+
+Create the blog post page using the Next.js App Router. Each post is rendered from MDX using the `useMDXComponent` hook from Contentlayer:
+
+```tsx title="app/blog/[slug]/page.tsx"
+import { notFound } from "next/navigation"
+import { allPosts } from "contentlayer/generated"
+import { useMDXComponent } from "next-contentlayer/hooks"
+
+interface PostPageProps {
+  params: { slug: string }
+}
+
+export default function PostPage({ params }: PostPageProps) {
+  const post = allPosts.find((p) => p.slugAsParams === params.slug)
+
+  if (!post) notFound()
+
+  const MDXContent = useMDXComponent(post.body.code)
+
+  return (
+    <article className="prose dark:prose-invert mx-auto max-w-3xl py-10">
+      <h1>{post.title}</h1>
+      <MDXContent />
+    </article>
+  )
+}
+```
+
+## Syntax Highlighting
+
+[rehype-pretty-code](https://rehype-pretty-code.netlify.app/) provides VS Code-quality syntax highlighting powered by Shiki. Here are some examples across different languages.
+
+### TypeScript
+
+```ts
+interface BlogPost {
+  title: string
+  slug: string
+  content: string
+  publishedAt: Date
+  tags: string[]
+}
+
+function getLatestPosts(posts: BlogPost[], count: number): BlogPost[] {
+  return posts
+    .sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime())
+    .slice(0, count)
+}
+```
+
+### Python
+
+```python
+from datetime import datetime
+from typing import List
+
+class BlogPost:
+    def __init__(self, title: str, slug: str, published_at: datetime):
+        self.title = title
+        self.slug = slug
+        self.published_at = published_at
+
+    def __repr__(self) -> str:
+        return f"BlogPost(title={self.title!r})"
+
+def get_latest_posts(posts: List[BlogPost], count: int) -> List[BlogPost]:
+    return sorted(posts, key=lambda p: p.published_at, reverse=True)[:count]
+```
+
+### CSS
+
+```css
+.blog-post {
+  max-width: 65ch;
+  margin-inline: auto;
+  line-height: 1.75;
+}
+
+.blog-post pre {
+  border-radius: 0.5rem;
+  padding: 1rem;
+  overflow-x: auto;
+}
+
+@media (prefers-color-scheme: dark) {
+  .blog-post {
+    color: #e2e8f0;
+  }
+}
+```
+
+### JSON Configuration
+
+```json
+{
+  "name": "my-blog",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "contentlayer build && next build",
+    "start": "next start"
+  }
+}
+```
+
+## Adding a Table of Contents
+
+A table of contents improves navigation for long-form content. We parse headings from the raw MDX using `mdast-util-toc` and `remark`, then render a sticky sidebar that highlights the active section as the user scrolls.
+
+### Extracting Headings
+
+```ts title="lib/toc.ts"
+import { toc } from "mdast-util-toc"
+import { remark } from "remark"
+
+export async function getTableOfContents(content: string) {
+  const result = await remark()
+    .use(() => (node, file) => {
+      const table = toc(node)
+      file.data = getItems(table.map, {})
+    })
+    .process(content)
+
+  return result.data
+}
+```
+
+### Rendering the TOC Component
+
+The TOC component uses `IntersectionObserver` to highlight the current section:
+
+```tsx title="components/toc.tsx"
+"use client"
+
+import { useEffect, useState } from "react"
+
+function useActiveItem(itemIds: string[]) {
+  const [activeId, setActiveId] = useState("")
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            setActiveId(entry.target.id)
+          }
+        })
+      },
+      { rootMargin: "0% 0% -80% 0%" }
+    )
+
+    itemIds.forEach((id) => {
+      const el = document.getElementById(id)
+      if (el) observer.observe(el)
+    })
+
+    return () => observer.disconnect()
+  }, [itemIds])
+
+  return activeId
+}
+```
+
+## Styling with Tailwind CSS
+
+Tailwind's `@tailwindcss/typography` plugin is essential for beautiful prose styling. Install it and add it to your Tailwind config:
+
+```js title="tailwind.config.js"
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
+  theme: { extend: {} },
+  plugins: [require("@tailwindcss/typography")],
+}
+```
+
+Then apply the `prose` class to your article container:
+
+```html
+<article class="prose dark:prose-invert max-w-none">
+  <!-- MDX content renders here -->
+</article>
+```
+
+## Deployment
+
+Once your blog is ready, deploy it to [Vercel](https://vercel.com) with a single command:
+
+```bash
+npx vercel
+```
+
+Vercel automatically detects Next.js projects and configures the build pipeline. Your blog posts are statically generated at build time for optimal performance.
+
+## Conclusion
+
+With **Next.js 13**, **Contentlayer**, and **rehype-pretty-code**, you get a powerful blogging platform with:
+
+- **MDX support** — Write in Markdown, embed React components
+- **Syntax highlighting** — Beautiful, VS Code-quality code blocks
+- **Table of contents** — Auto-generated navigation from headings
+- **Type safety** — Contentlayer generates TypeScript types for your content
+- **Performance** — Static generation with incremental builds
+
+The combination of these tools makes it straightforward to build a blog that is both developer-friendly and reader-friendly.
